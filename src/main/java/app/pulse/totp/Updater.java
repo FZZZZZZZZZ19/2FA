@@ -15,11 +15,20 @@ import org.json.*;
 final class Updater {
     private final MainActivity activity;
     private final TextView button;
-    private Release pending;
+    private static final class Download {
+        final Release release;
+        final File file;
+        Download(Release release,File file){this.release=release;this.file=file;}
+    }
+    private Download pending;
     private final PackageManager pm;
     Updater(MainActivity activity,TextView button){
         this.activity=activity;this.button=button;pm=activity.getPackageManager();
         button.setOnClickListener(v->check());
+        new Thread(()->{
+            try{UpdateFiles.cleanup(activity.getCacheDir(),pm.getPackageInfo(activity.getPackageName(),0).versionName);}
+            catch(PackageManager.NameNotFoundException ignored){}
+        },"clean-update-cache").start();
     }
     private void open(Intent intent){
         try{activity.startActivity(intent);}
@@ -87,9 +96,9 @@ final class Updater {
                 temp=File.createTempFile("release-",".apk",activity.getCacheDir());
                 try(FileOutputStream out=new FileOutputStream(temp)){Release.fetch(release.url,out,release.size);}
                 verifyPackage(temp,release);
-                Files.move(temp.toPath(),UpdateProvider.apk(activity).toPath(),
-                    StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-                done(()->install(release));
+                File target=UpdateFiles.target(activity.getCacheDir(),release.version);
+                Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE);
+                done(()->install(new Download(release,target)));
             }catch(SecurityException ex){failure("安装包校验失败，已停止安装。");}
             catch(Exception ex){failure("无法下载或验证安装包，请检查网络和剩余空间。");}
             finally{if(temp!=null)temp.delete();}
@@ -97,21 +106,31 @@ final class Updater {
     }
     void resume(){
         if(pending==null)return;
-        Release release=pending;pending=null;
-        if(pm.canRequestPackageInstalls())install(release);
+        Download download=pending;pending=null;
+        if(pm.canRequestPackageInstalls())install(download);
         else activity.message("未获得安装权限，可从发布页手动安装");
     }
-    private void install(Release release){
+    private void install(Download download){
         if(!pm.canRequestPackageInstalls()){
             new AlertDialog.Builder(activity).setTitle("允许安装更新")
                 .setMessage("安装包已校验。请在系统设置中允许瞬码安装应用，返回后确认更新。")
                 .setNegativeButton("取消",null).setPositiveButton("去设置",(d,i)->{
-                    pending=release;
+                    pending=download;
                     open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName())));
                 }).show();
             return;
         }
-        open(new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateProvider.URI,UpdateProvider.MIME)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        busy("校验中…");
+        new Thread(()->{
+            try{
+                verifyPackage(download.file,download.release);
+                Uri uri=UpdateProvider.uri(download.file);
+                done(()->open(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,UpdateProvider.MIME)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)));
+            }catch(Exception ex){
+                download.file.delete();
+                failure("待安装文件已失效，请重新下载。");
+            }
+        },"verify-before-install").start();
     }
 }

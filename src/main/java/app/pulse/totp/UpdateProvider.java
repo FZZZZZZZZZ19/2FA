@@ -9,23 +9,29 @@ import java.io.*;
 
 // Only the completed update can be read. No caller-supplied filesystem paths.
 public final class UpdateProvider extends ContentProvider {
-    static final Uri URI=Uri.parse("content://app.pulse.totp.update/Pulse2FA.apk");
+    private static final Uri BASE=Uri.parse("content://app.pulse.totp.update");
+    static Uri uri(File apk){return Uri.withAppendedPath(BASE,apk.getName());}
     static final String MIME="application/vnd.android.package-archive";
-    static File apk(Context context){return new File(context.getCacheDir(),"update.apk");}
+    private File resolve(Uri request){
+        File file=UpdateFiles.readable(getContext().getCacheDir(),request.getLastPathSegment());
+        return file!=null&&uri(file).equals(request)?file:null;
+    }
     @Override public boolean onCreate(){return true;}
-    @Override public String getType(Uri uri){return URI.equals(uri)?MIME:null;}
+    @Override public String getType(Uri uri){return resolve(uri)!=null?MIME:null;}
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
-        if(!URI.equals(uri)||!"r".equals(mode))throw new FileNotFoundException();
-        return ParcelFileDescriptor.open(apk(getContext()),ParcelFileDescriptor.MODE_READ_ONLY);
+        File file=resolve(uri);
+        if(file==null||!"r".equals(mode))throw new FileNotFoundException();
+        return ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
     }
     @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort){
-        if(!URI.equals(uri))return null;
+        File file=resolve(uri);
+        if(file==null)return null;
         String[] names=projection==null?new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE}:projection;
         MatrixCursor result=new MatrixCursor(names);
         MatrixCursor.RowBuilder row=result.newRow();
         for(String col:names){
-            if(OpenableColumns.DISPLAY_NAME.equals(col))row.add("Pulse2FA.apk");
-            else if(OpenableColumns.SIZE.equals(col))row.add(apk(getContext()).length());
+            if(OpenableColumns.DISPLAY_NAME.equals(col))row.add(file.getName());
+            else if(OpenableColumns.SIZE.equals(col))row.add(file.length());
             else row.add(null);
         }
         return result;
