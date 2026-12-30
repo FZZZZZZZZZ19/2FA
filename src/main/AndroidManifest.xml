@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+ <application android:usesCleartextTraffic="false" android:label="瞬码 2FA" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+ <provider android:name=".UpdateProvider" android:authorities="app.pulse.totp.update" android:exported="false" android:grantUriPermissions="true"/>
+ <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ </activity></application>
+</manifest>

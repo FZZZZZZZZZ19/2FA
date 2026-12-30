@@ -1,0 +1,13 @@
+.gradle/
+.idea/
+build/
+local.properties
+*.log
+buildlog.txt
+*.apk
+*.aab
+*.p12
+*.jks
+*.keystore
+*.dpapi
+.env
