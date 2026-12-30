@@ -13,7 +13,18 @@ import android.view.inputmethod.*;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    boolean light;
+    boolean light,compact;
+    final Toolkit toolkit=new Toolkit(this);
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==Toolkit.EXPORT&&result!=RESULT_OK)toolkit.cancelExport();
+        if(result==RESULT_OK&&data!=null&&request>=Toolkit.CAMERA&&request<=Toolkit.TEXT)
+            toolkit.receive(request,data);
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==Toolkit.CAMERA)toolkit.permission(results);
+    }
     int BG=0xff0b1016, PANEL=0xff151d27, WHITE=0xfff3f7fb,
         SOFT=0xffa4b2c1, GREEN=0xff66e7c2, INK=0xff072a22,
         BORDER=0xff273342, TINT=0xff153932, WARN=0xffffb677, FIELD=0xff121a23;
@@ -101,6 +112,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         configureTheme();
+        compact=getSharedPreferences("appearance",MODE_PRIVATE).getBoolean("compact",false);
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout shell=column();
@@ -128,6 +140,10 @@ public class MainActivity extends Activity {
         logo.setBounds(0,0,dp(34),dp(34));
         title.setCompoundDrawables(logo,null,null,null);
         title.setCompoundDrawablePadding(dp(10));
+        TextView tools=label(header,"工具箱",14,GREEN,0);
+        tools.setGravity(Gravity.CENTER);tools.setTypeface(Typeface.DEFAULT_BOLD);
+        tools.setLayoutParams(new LinearLayout.LayoutParams(dp(64),dp(44)));
+        tools.setBackground(press(TINT,14));tools.setOnClickListener(v->toolkit.open());
         ImageView theme=iconView(header,light?R.drawable.ic_moon:R.drawable.ic_sun,SOFT,22,48);
         theme.setBackground(press(Color.TRANSPARENT,24));
         theme.setContentDescription(light?"切换深色模式":"切换浅色模式");
@@ -136,9 +152,11 @@ public class MainActivity extends Activity {
             recreate();
         });
         TextView update=label(header,"检查更新",13,SOFT,0);
-        update.setLayoutParams(new LinearLayout.LayoutParams(-2,dp(48)));
+        update.setMaxLines(1);
+        update.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        update.setLayoutParams(new LinearLayout.LayoutParams(dp(getResources().getConfiguration().screenWidthDp>=380?94:68),dp(48)));
         update.setPadding(dp(8),0,dp(4),0);update.setGravity(Gravity.CENTER);
-        leading(update,R.drawable.ic_refresh,SOFT,16);
+        if(getResources().getConfiguration().screenWidthDp>=380)leading(update,R.drawable.ic_refresh,SOFT,16);
         update.setBackground(press(Color.TRANSPARENT,16));
         updater=new Updater(this,update);
 
@@ -289,17 +307,19 @@ public class MainActivity extends Activity {
             t=totp;
             LinearLayout row=line(parent,2);
             number=label(row,"",36,GREEN,0);
-            number.setLayoutParams(new LinearLayout.LayoutParams(0,dp(58),1));
+            number.setLayoutParams(new LinearLayout.LayoutParams(0,dp(compact?46:58),1));
             number.setGravity(Gravity.CENTER_VERTICAL);
             number.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             number.setFontFeatureSettings("tnum");
             number.setLetterSpacing(0.045f);
             number.setMaxLines(1);
-            number.setAutoSizeTextTypeUniformWithConfiguration(12,36,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            number.setAutoSizeTextTypeUniformWithConfiguration(11,compact?26:36,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             ImageView copied=iconView(row,R.drawable.ic_duplicate,SOFT,19,44);
             Runnable restore=()->copied.setImageDrawable(glyph(R.drawable.ic_duplicate,SOFT,19));
             row.setBackground(press(Color.TRANSPARENT,12));
-            row.addView(ring,dp(40),dp(40));
+            if(compact)copied.setVisibility(View.GONE);
+            int ringSize=dp(compact?34:40);
+            row.addView(ring,ringSize,ringSize);
             row.setOnClickListener(v->{
                 long now=System.currentTimeMillis()/1000;
                 update(now);
@@ -408,20 +428,26 @@ public class MainActivity extends Activity {
         ((View)summary.getParent()).setVisibility(accounts.isEmpty()?View.GONE:View.VISIBLE);
         search.setVisibility(accounts.isEmpty()?View.GONE:View.VISIBLE);
         clearFilter.setVisibility(filtering?View.VISIBLE:View.INVISIBLE);
-        for(Entry e:visible){
+        appendCards(visible,0);
+        if(rows.getChildCount()==0)placeholder(accounts.isEmpty());
+    }
+    void appendCards(List<Entry> visible,int start){
+        int end=Math.min(visible.size(),start+40);
+        for(Entry e:visible.subList(start,end)){
             boolean withCode=!e.secret.isEmpty();
             LinearLayout item=column();
             item.setBackground(surface(PANEL,e.pinned?(light?0xff9dd8c7:0xff295047):BORDER,22));
-            item.setPadding(dp(16),dp(12),dp(14),dp(10));add(rows,item,rows.getChildCount()==0?0:12,-1);
+            item.setPadding(dp(14),dp(compact?3:12),dp(12),dp(compact?4:10));
+            add(rows,item,rows.getChildCount()==0?0:(compact?6:12),-1);
             LinearLayout head=line(item,0);
             head.setBackground(press(Color.TRANSPARENT,12));
-            avatar(head,e);
+            if(!compact)avatar(head,e);
             LinearLayout identity=column();
             head.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
             TextView name=label(identity,e.name,16,WHITE,0);
             name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
-            if(!e.tagSet().isEmpty()){
+            name.setMaxLines(compact?1:2);name.setEllipsize(TextUtils.TruncateAt.END);
+            if(!compact&&!e.tagSet().isEmpty()){
                 TextView tags=label(identity,String.join("  ·  ",e.tagSet()),12,SOFT,2);
                 tags.setMaxLines(1);tags.setEllipsize(TextUtils.TruncateAt.END);
             }
@@ -435,17 +461,31 @@ public class MainActivity extends Activity {
             iconView(head,R.drawable.ic_chevron,SOFT,18,24).setContentDescription("账号详情");
             head.setOnClickListener(v->edit(e,""));
             head.setOnLongClickListener(v->{copy(e.name,"账号");return true;});
+            LinearLayout content=compact?line(item,0):item;
+            LinearLayout codeArea=content;
+            if(compact&&withCode){
+                codeArea=column();content.addView(codeArea,new LinearLayout.LayoutParams(0,-2,1));
+            }
             if(withCode){
-                try{new LiveCode(item,new Totp(e.secret));}
+                try{new LiveCode(codeArea,new Totp(e.secret));}
                 catch(Exception ex){label(item,"请在详情中检查密钥",14,SOFT,6);}
             }else if(e.password.isEmpty())label(item,"未设置动态码",14,SOFT,4);
             if(!e.password.isEmpty()){
-                LinearLayout shortcuts=line(item,6);
+                if(compact&&withCode){
+                    TextView pwd=label(content,"复制密码",13,GREEN,0);
+                    pwd.setLayoutParams(new LinearLayout.LayoutParams(dp(76),dp(44)));
+                    pwd.setGravity(Gravity.CENTER);pwd.setBackground(press(TINT,12));
+                    pwd.setOnClickListener(v->copy(e.password,"密码"));
+                    continue;
+                }
+                LinearLayout shortcuts=line(item,compact?0:6);
                 copyButton(shortcuts,"账号",()->e.name);
                 copyButton(shortcuts,"密码",()->e.password);
             }
         }
-        if(rows.getChildCount()==0)placeholder(accounts.isEmpty());
+        if(end<visible.size())button(rows,"再显示 "+Math.min(40,visible.size()-end)+" 个账号",TINT,GREEN,v->{
+            rows.removeView(v);appendCards(visible,end);
+        });
     }
     void showPanel(AlertDialog dialog){
         Window window=dialog.getWindow();
@@ -505,6 +545,10 @@ public class MainActivity extends Activity {
         if(old==null)next.add(0,replacement);
         else if(replacement==null)next.remove(old);
         else next.set(next.indexOf(old),replacement);
+        return persist(next,keepFilters);
+    }
+    boolean persist(List<Entry> next,boolean keepFilters){
+        if(locked){message("记事簿无法读取，已暂停写入");return false;}
         try{vault.save(next);}catch(Exception ex){message("写入失败，原记录未更改");return false;}
         accounts=next;
         page.requestFocus();
@@ -519,8 +563,11 @@ public class MainActivity extends Activity {
         LinearLayout form=column();scroll.addView(form);form.setPadding(dp(18),dp(12),dp(18),dp(12));
 
         label(form,"账号",15,WHITE,0);
-        EditText name=field(form,"账号名称或邮箱（必填）",fresh?"":old.name,false);
+        EditText name=field(form,"账号名称或邮箱（必填）",fresh?Transfer.label(pending):old.name,false);
         EditText password=sensitive(form,"密码","选填",fresh?"":old.password);
+        TextView generate=label(form,"生成随机密码  ›",14,GREEN,0);
+        generate.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        generate.setMinHeight(dp(42));generate.setOnClickListener(v->toolkit.generator(password));
         EditText key=sensitive(form,"2FA 密钥","密钥或 otpauth 链接（选填）",fresh?pending:old.secret);
         label(form,"标签",15,WHITE,16);
         EditText tags=field(form,"空格或逗号分隔",fresh?"":old.tags,false);
