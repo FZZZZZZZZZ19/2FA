@@ -222,15 +222,20 @@ public class MainActivity extends Activity {
         if(row.getChildCount()>0)lp.leftMargin=dp(8);
         row.addView(b,lp);return b;
     }
-    void copy(String value,String what){copy(value,what,"");}
-    void copy(String value,String what,String suffix){
-        if(value.isEmpty()){message("内容为空");return;}
+    boolean copy(String value,String what){return copy(value,what,"");}
+    boolean copy(String value,String what,String suffix){
+        if(value.isEmpty()){message("内容为空");return false;}
         ClipData clip=ClipData.newPlainText("2FA",value);
         PersistableBundle flags=new PersistableBundle();
         flags.putBoolean("android.content.extra.IS_SENSITIVE",true);
         clip.getDescription().setExtras(flags);
-        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+        try{
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+        }catch(SecurityException denied){
+            message("无法写入系统剪贴板");return false;
+        }
         message(what+"已复制"+suffix);
+        return true;
     }
     void message(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     void paste(EditText target){
@@ -298,7 +303,7 @@ public class MainActivity extends Activity {
             row.setOnClickListener(v->{
                 long now=System.currentTimeMillis()/1000;
                 update(now);
-                copy(t.code(now),"验证码",ring.left<=5?"，剩余 "+ring.left+" 秒":"");
+                if(!copy(t.code(now),"验证码",ring.left<=5?"，剩余 "+ring.left+" 秒":""))return;
                 copied.removeCallbacks(restore);
                 copied.setImageDrawable(glyph(R.drawable.ic_check,GREEN,19));
                 copied.postDelayed(restore,1300);
@@ -378,6 +383,20 @@ public class MainActivity extends Activity {
         TextView tip=label(panel,first?"点击「添加账号」并填入 2FA 密钥，动态码会在这里自动刷新。":"试试其他关键词，或清除当前筛选。",14,SOFT,10);
         tip.setGravity(Gravity.CENTER);tip.setLineSpacing(dp(4),1);
     }
+    void copyButton(LinearLayout row,String fieldName,java.util.function.Supplier<String> source){
+        String title="复制"+fieldName;
+        TextView button=chip(row,title,false,null);
+        button.setTextSize(14);
+        button.setMaxLines(1);
+        button.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        Runnable reset=()->button.setText(title);
+        button.setOnClickListener(v->{
+            if(!copy(source.get(),fieldName))return;
+            button.removeCallbacks(reset);
+            button.setText("已复制");
+            button.postDelayed(reset,1200);
+        });
+    }
     void renderBook(){
         rows.removeAllViews();clocks.clear();
         if(locked){clearFilter.setVisibility(View.GONE);search.setVisibility(View.GONE);label(rows,"无法解密记事簿，已暂停写入以保护原数据。",15,SOFT,12);return;}
@@ -419,7 +438,12 @@ public class MainActivity extends Activity {
             if(withCode){
                 try{new LiveCode(item,new Totp(e.secret));}
                 catch(Exception ex){label(item,"请在详情中检查密钥",14,SOFT,6);}
-            }else label(item,"未设置动态码",14,SOFT,4);
+            }else if(e.password.isEmpty())label(item,"未设置动态码",14,SOFT,4);
+            if(!e.password.isEmpty()){
+                LinearLayout shortcuts=line(item,6);
+                copyButton(shortcuts,"账号",()->e.name);
+                copyButton(shortcuts,"密码",()->e.password);
+            }
         }
         if(rows.getChildCount()==0)placeholder(accounts.isEmpty());
     }
@@ -449,7 +473,7 @@ public class MainActivity extends Activity {
             f.setTransformationMethod(showing?android.text.method.PasswordTransformationMethod.getInstance():null);
             f.setSelection(f.length());((TextView)v).setText(showing?"显示":"隐藏");
         });
-        chip(actions,"复制",false,v->copy(f.getText().toString(),title));
+        copyButton(actions,title.equals("密码")?"密码":"密钥",()->f.getText().toString());
         return f;
     }
     void temporary(){
