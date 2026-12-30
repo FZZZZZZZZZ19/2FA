@@ -21,6 +21,10 @@ public class MainActivity extends Activity {
     ScrollView root;
     LinearLayout rows;
     EditText search;
+    LinearLayout tagsBar;
+    HorizontalScrollView tagsScroll;
+    String tagFilter="";
+    TextView summary,clearFilter;
     Vault vault;
     boolean locked;
     List<Entry> accounts=new ArrayList<>();
@@ -86,6 +90,20 @@ public class MainActivity extends Activity {
         chip(actions,"＋ 添加账号",true,v->edit(null,""));
         chip(actions,"临时生成",false,v->temporary());
         search=field(page,"搜索账号、标签或备注","",false);
+        tagsScroll=new HorizontalScrollView(this);
+        tagsScroll.setHorizontalScrollBarEnabled(false);
+        tagsBar=new LinearLayout(this);tagsScroll.addView(tagsBar);add(page,tagsScroll,10,-1);
+        rebuildTags();
+        LinearLayout counts=line(page,2);
+        summary=label(counts,"",13,SOFT,0);
+        summary.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        clearFilter=label(counts,"清除筛选",14,GREEN,0);
+        clearFilter.setLayoutParams(new LinearLayout.LayoutParams(dp(80),dp(40)));
+        clearFilter.setGravity(Gravity.CENTER);
+        clearFilter.setOnClickListener(v->{
+            tagFilter="";rebuildTags();search.setText("");page.requestFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
+        });
         rows=column();add(page,rows,0,-1);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -93,7 +111,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s){renderBook();}
         });
         renderBook();
-        label(page,"点按动态码即可复制。数据仅保存在本机，卸载前请备份。",13,SOFT,20);
+        label(page,"点按动态码复制，长按账号名复制账号。数据仅保存在本机，卸载前请备份。",13,SOFT,20);
     }
     LinearLayout line(LinearLayout parent,int top){
         LinearLayout row=new LinearLayout(this);
@@ -109,14 +127,15 @@ public class MainActivity extends Activity {
         if(row.getChildCount()>0)lp.leftMargin=dp(8);
         row.addView(b,lp);return b;
     }
-    void copy(String value,String what){
+    void copy(String value,String what){copy(value,what,"");}
+    void copy(String value,String what,String suffix){
         if(value.isEmpty()){message("内容为空");return;}
         ClipData clip=ClipData.newPlainText("2FA",value);
         PersistableBundle flags=new PersistableBundle();
         flags.putBoolean("android.content.extra.IS_SENSITIVE",true);
         clip.getDescription().setExtras(flags);
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
-        message(what+"已复制");
+        message(what+"已复制"+suffix);
     }
     void message(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     void paste(EditText target){
@@ -173,13 +192,20 @@ public class MainActivity extends Activity {
             number.setMaxLines(1);
             number.setAutoSizeTextTypeUniformWithConfiguration(12,36,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             row.addView(ring,dp(44),dp(44));
-            row.setOnClickListener(v->copy(t.code(System.currentTimeMillis()/1000),"验证码"));
+            row.setOnClickListener(v->{
+                long now=System.currentTimeMillis()/1000;
+                update(now);
+                copy(t.code(now),"验证码",ring.left<=5?"，剩余 "+ring.left+" 秒":"");
+                number.setAlpha(0.48f);
+                number.animate().alpha(1f).setDuration(280).start();
+            });
             update(System.currentTimeMillis()/1000);
             clocks.add(this);
         }
         void update(long sec){
             ring.period=t.period;ring.left=t.period-(int)(sec%t.period);ring.invalidate();
             ring.setContentDescription(ring.left+" 秒后刷新");
+            number.setTextColor(ring.left<=5?0xffffba81:GREEN);
             if(counter!=sec/t.period){
                 counter=sec/t.period;
                 String raw=t.code(sec);
@@ -187,22 +213,61 @@ public class MainActivity extends Activity {
             }
         }
     }
+    void rebuildTags(){
+        Set<String> tags=new LinkedHashSet<>();
+        for(Entry e:accounts)tags.addAll(e.tagSet());
+        if(!tags.contains(tagFilter))tagFilter="";
+        tagsScroll.setVisibility(tags.isEmpty()?View.GONE:View.VISIBLE);
+        tagsBar.removeAllViews();
+        addTag("");
+        for(String tag:tags)addTag(tag);
+        if(tagFilter.isEmpty())tagsScroll.scrollTo(0,0);
+    }
+    void addTag(String tag){
+        TextView t=new TextView(this);
+        t.setText(tag.isEmpty()?"全部":"# "+tag);
+        t.setSingleLine(true);t.setMaxWidth(dp(210));t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);t.setPadding(dp(16),0,dp(16),0);t.setTextSize(14);
+        boolean active=tag.equals(tagFilter);
+        t.setTextColor(active?INK:SOFT);t.setBackground(box(active?GREEN:PANEL,22));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(42));
+        lp.rightMargin=dp(8);tagsBar.addView(t,lp);
+        t.setOnClickListener(v->{
+            tagFilter=active?"":tag;
+            rebuildTags();renderBook();
+            page.requestFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
+        });
+    }
     void renderBook(){
         rows.removeAllViews();clocks.clear();
         if(locked){label(rows,"无法解密记事簿，已暂停写入以保护原数据。",15,SOFT,12);return;}
-        for(boolean withCode:new boolean[]{true,false})for(Entry e:accounts){
-            if(withCode==e.secret.isEmpty()||!e.matches(search.getText().toString()))continue;
+        String query=search.getText().toString();
+        List<Entry> visible=Entry.visible(accounts,query,tagFilter);
+        boolean filtering=!tagFilter.isEmpty()||!query.isEmpty();
+        summary.setText(filtering?"匹配 "+visible.size()+" / "+accounts.size()+" 个账号":"共 "+accounts.size()+" 个账号");
+        clearFilter.setVisibility(filtering?View.VISIBLE:View.INVISIBLE);
+        for(Entry e:visible){
+            boolean withCode=!e.secret.isEmpty();
             LinearLayout item=column();item.setBackground(box(PANEL,18));
-            item.setPadding(dp(16),dp(8),dp(14),dp(10));add(rows,item,12,-1);
+            item.setPadding(dp(16),dp(8),dp(14),dp(10));add(rows,item,rows.getChildCount()==0?0:12,-1);
             LinearLayout head=line(item,0);
             TextView name=label(head,e.name,17,WHITE,0);
             name.setTypeface(Typeface.DEFAULT_BOLD);
             name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
             name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
+            TextView pin=label(head,e.pinned?"★":"☆",24,e.pinned?0xffffcc70:SOFT,0);
+            pin.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(46)));
+            pin.setGravity(Gravity.CENTER);
+            pin.setContentDescription(e.pinned?"取消置顶":"置顶账号");
+            pin.setOnClickListener(v->{
+                if(commit(e,e.togglePin(),true))message(e.pinned?"已取消置顶":"已置顶");
+            });
             TextView more=label(head,"详情 ›",14,SOFT,0);
             more.setGravity(Gravity.CENTER);
             more.setLayoutParams(new LinearLayout.LayoutParams(dp(60),dp(44)));
             head.setOnClickListener(v->edit(e,""));
+            head.setOnLongClickListener(v->{copy(e.name,"账号");return true;});
             if(!e.tags.isEmpty())label(item,"# "+e.tags.replaceAll("[，,、\\s]+","   # "),13,SOFT,0).setMaxLines(2);
             if(withCode){
                 try{new LiveCode(item,new Totp(e.secret));}
@@ -249,6 +314,9 @@ public class MainActivity extends Activity {
         });
     }
     boolean commit(Entry old,Entry replacement){
+        return commit(old,replacement,false);
+    }
+    boolean commit(Entry old,Entry replacement,boolean keepFilters){
         List<Entry> next=new ArrayList<>(accounts);
         if(old==null)next.add(0,replacement);
         else if(replacement==null)next.remove(old);
@@ -256,7 +324,9 @@ public class MainActivity extends Activity {
         try{vault.save(next);}catch(Exception ex){message("写入失败，原记录未更改");return false;}
         accounts=next;
         page.requestFocus();
-        search.setText("");root.post(()->root.scrollTo(0,0));return true;
+        if(keepFilters)renderBook();
+        else{tagFilter="";rebuildTags();search.setText("");}
+        root.post(()->root.scrollTo(0,0));return true;
     }
     void edit(Entry old,String pending){
         if(locked){message("记事簿无法读取");return;}
@@ -287,7 +357,7 @@ public class MainActivity extends Activity {
                 try{if(secret.length()>4096)throw new IllegalArgumentException();new Totp(secret);}
                 catch(Exception ex){key.setError("密钥或 TOTP 链接无效");return;}
             }
-            Entry entry=new Entry(title,tag,memo,secret,password.getText().toString());
+            Entry entry=new Entry(title,tag,memo,secret,password.getText().toString(),!fresh && old.pinned);
             Runnable save=()->{if(commit(old,entry)){
                 dialog.dismiss();
 

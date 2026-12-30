@@ -46,4 +46,37 @@ public class EntryTest {
         assertEquals(sample.note,saved.note);assertEquals(sample.tags,saved.tags);
         assertEquals(sample.name,saved.name);assertEquals(sample.secret,saved.secret);
     }
+
+    @Test public void combinedFilterAndOrdering(){
+        Entry other=new Entry("Other","工作室","","");
+        Entry favorite=new Entry("常用","工作，个人、工作　校园","测试","","pwd",true);
+        List<Entry> all=Arrays.asList(other,sample,favorite);
+        assertEquals(Arrays.asList(favorite,sample,other),Entry.visible(all,"",""));
+        assertEquals(Arrays.asList(favorite,sample),Entry.visible(all,"","工作"));
+        assertEquals(Collections.singletonList(sample),Entry.visible(all,"EXAM","工作"));
+        assertEquals(3,favorite.tagSet().size());
+        assertEquals(Arrays.asList(sample,other),Entry.visible(Arrays.asList(other,sample),"",""));
+    }
+    @Test public void upgradeFrom13AndPin() throws Exception {
+        SecretKey key=KeyGenerator.getInstance("AES").generateKey();
+        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
+        out.writeInt(-2);out.writeInt(2);
+        for(Entry e:Arrays.asList(sample,new Entry("第二条","","",""))){
+            out.writeUTF(e.name);out.writeUTF(e.tags);out.writeUTF(e.note);
+            out.writeUTF(e.secret);out.writeUTF(" 密码! ");
+        }
+        Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key);
+        byte[] data=c.doFinal(bytes.toByteArray());
+        bytes.reset();bytes.write(c.getIV());bytes.write(data);
+        List<Entry> items=Entry.decode(bytes.toByteArray(),key);
+        assertFalse(items.get(0).pinned);
+        items.set(0,items.get(0).togglePin());
+        List<Entry> saved=Entry.decode(Entry.encode(items,key),key);
+        Entry e=saved.get(0);
+        assertTrue(e.pinned);assertFalse(e.togglePin().pinned);
+        assertEquals(sample.name,e.name);assertEquals(sample.tags,e.tags);assertEquals(sample.note,e.note);
+        assertEquals(sample.secret,e.secret);assertEquals(" 密码! ",e.password);
+        assertEquals("第二条",saved.get(1).name);assertFalse(saved.get(1).pinned);
+    }
 }
