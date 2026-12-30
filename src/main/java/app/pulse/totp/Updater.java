@@ -41,9 +41,7 @@ final class Updater {
         busy("检查中…");
         new Thread(()->{
             try{
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-                Release.fetch(Release.API,bytes,1048576);
-                JSONObject data=new JSONObject(bytes.toString("UTF-8"));
+                JSONObject data=new JSONObject(Release.metadata());
                 String tag=data.getString("tag_name");
                 if(!tag.startsWith("v")||data.getBoolean("draft")||data.getBoolean("prerelease"))
                     throw new IllegalArgumentException();

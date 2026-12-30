@@ -22,3 +22,5 @@ v1.3 起点击首页「检查更新」会直连 GitHub 的最新正式版接口�
 使用 JDK 17、Android SDK 37 和 Gradle Wrapper。在项目根目录运行 ./gradlew test lintRelease assembleRelease，Windows 使用 gradlew.bat。发布包需要自行签名，仓库不含私钥。自签构建无法覆盖不同签名的官方包。
 
 发布新版本时递增 versionCode，使用数字版本号（例如 1.4 或 1.4.1）。在对应提交创建正式 Release，标签为 v1.4，上传同签名的 Pulse2FA-1.4.apk，并将它设为最新正式版。应用按此命名规则识别安装包，并读取 GitHub 提供的 SHA-256 摘要。
+
+从 v1.3.1 起，若 GitHub API 暂时不可用，应用会直接读取最新 Release 的 update.json。上传 APK 后，将该 Release API 响应中的 tag_name、draft（false）、prerelease（false）、assets 四项保存为 UTF-8 JSON 并作为 update.json 上传。assets 数组中的 APK 需包含 name、browser_download_url、size 和 digest。两条路径使用相同的安装包校验。

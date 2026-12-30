@@ -10,6 +10,16 @@ final class Release {
     static final String REPO="FZZZZZZZZZ19/2FA";
     static final String API="https://api.github.com/repos/"+REPO+"/releases/latest";
     static final String PAGE="https://github.com/"+REPO+"/releases/latest";
+    static final String MANIFEST=PAGE+"/download/update.json";
+    static String metadata() throws IOException {
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try{fetch(API,bytes,1048576);}
+        catch(IOException offline){
+            bytes.reset();
+            fetch(MANIFEST,bytes,65536);
+        }
+        return bytes.toString("UTF-8");
+    }
     final String version,url,digest;
     final long size;
     static long number(String version){
