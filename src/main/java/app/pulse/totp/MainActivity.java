@@ -13,8 +13,44 @@ import android.view.inputmethod.*;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    static final int BG=0xff0b121c, PANEL=0xff172536, WHITE=0xfff3f7ff,
-        SOFT=0xffabc0d4, GREEN=0xff67efc6, INK=0xff09271f;
+    boolean light;
+    int BG=0xff0b1016, PANEL=0xff151d27, WHITE=0xfff3f7fb,
+        SOFT=0xffa4b2c1, GREEN=0xff66e7c2, INK=0xff072a22,
+        BORDER=0xff273342, TINT=0xff153932, WARN=0xffffb677, FIELD=0xff121a23;
+
+    void configureTheme(){
+        light=getSharedPreferences("appearance",MODE_PRIVATE).getBoolean("light",false);
+        setTheme(light?R.style.PulseDay:R.style.PulseNight);
+        if(light){
+            BG=0xfff1f5f6; PANEL=0xffffffff; WHITE=0xff172532;
+            SOFT=0xff536677; GREEN=0xff006c57; INK=0xffffffff;
+            BORDER=0xffdbe4e8; TINT=0xffd7f4ea; WARN=0xffa24508; FIELD=0xffe8eff1;
+        }
+    }
+    android.graphics.drawable.Drawable glyph(int id,int color,int size){
+        android.graphics.drawable.Drawable icon=getDrawable(id).mutate();
+        icon.setBounds(0,0,dp(size),dp(size));icon.setTint(color);return icon;
+    }
+    void leading(TextView text,int id,int color,int size){
+        text.setCompoundDrawables(glyph(id,color,size),null,null,null);
+        text.setCompoundDrawablePadding(dp(8));
+    }
+    GradientDrawable surface(int bg,int stroke,int radius){
+        GradientDrawable d=box(bg,radius);
+        d.setStroke(Math.max(1,dp(1)),stroke);return d;
+    }
+    android.graphics.drawable.RippleDrawable press(int color,int radius){
+        return new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(light?0x20006c57:0x26ffffff),
+            box(color,radius),box(Color.WHITE,radius));
+    }
+    ImageView iconView(LinearLayout row,int id,int tint,int size,int width){
+        ImageView image=new ImageView(this);
+        image.setImageDrawable(glyph(id,tint,size));image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int pad=dp((width-size)/2);
+        image.setPadding(pad,pad,pad,pad);
+        row.addView(image,dp(width),dp(width));return image;
+    }
     LinearLayout page;
 
     Updater updater;
@@ -59,40 +95,87 @@ public class MainActivity extends Activity {
         b.setMinHeight(dp(52)); b.setOnClickListener(listener);
         add(parent,b,16,-1); return b;
     }
+    // Retain the current filter in memory only across theme and orientation changes.
+    @Override public Object onRetainNonConfigurationInstance(){
+        return new String[]{tagFilter,search.getText().toString(),Integer.toString(root.getScrollY())};
+    }
     @Override public void onCreate(Bundle state){
+        configureTheme();
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        root=new ScrollView(this);
-        root.setBackgroundColor(BG);
-        root.setOnApplyWindowInsetsListener((v,i)->{
-            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
-                i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom()); return i;
+        LinearLayout shell=column();
+        shell.setBackgroundColor(BG);
+        if(light)getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        shell.setOnApplyWindowInsetsListener((v,i)->{
+            int gutter=Math.max(0,(getResources().getDisplayMetrics().widthPixels-dp(620))/2);
+            v.setPadding(gutter+i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
+                gutter+i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
         });
-        page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16),dp(14),dp(16),dp(30));
-        root.addView(page);setContentView(root);
+        root=new ScrollView(this);
+        root.setVerticalScrollBarEnabled(false);
+        shell.addView(root,new LinearLayout.LayoutParams(-1,0,1));
+        page=column();
+        page.setPadding(dp(18),dp(10),dp(18),dp(22));
+        root.addView(page);setContentView(shell);
         LinearLayout header=line(page,0);
-        TextView title=label(header,"瞬码  2FA",22,WHITE,0);
+        TextView title=label(header,"瞬码",23,WHITE,0);
         title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        TextView update=label(header,"检查更新",15,GREEN,0);
-        update.setLayoutParams(new LinearLayout.LayoutParams(dp(94),dp(48)));
-        update.setGravity(Gravity.CENTER);
-        updater=new Updater(this,update);
+        title.setMaxLines(1);
+        title.setAutoSizeTextTypeUniformWithConfiguration(14,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setCompoundDrawablesWithIntrinsicBounds(R.drawable.icon,0,0,0);
-        title.setCompoundDrawablePadding(dp(12));
+        android.graphics.drawable.Drawable logo=getDrawable(R.drawable.icon);
+        logo.setBounds(0,0,dp(34),dp(34));
+        title.setCompoundDrawables(logo,null,null,null);
+        title.setCompoundDrawablePadding(dp(10));
+        ImageView theme=iconView(header,light?R.drawable.ic_moon:R.drawable.ic_sun,SOFT,22,48);
+        theme.setBackground(press(Color.TRANSPARENT,24));
+        theme.setContentDescription(light?"切换深色模式":"切换浅色模式");
+        theme.setOnClickListener(v->{
+            getSharedPreferences("appearance",MODE_PRIVATE).edit().putBoolean("light",!light).apply();
+            recreate();
+        });
+        TextView update=label(header,"检查更新",13,SOFT,0);
+        update.setLayoutParams(new LinearLayout.LayoutParams(-2,dp(48)));
+        update.setPadding(dp(8),0,dp(4),0);update.setGravity(Gravity.CENTER);
+        leading(update,R.drawable.ic_refresh,SOFT,16);
+        update.setBackground(press(Color.TRANSPARENT,16));
+        updater=new Updater(this,update);
 
         page.setFocusableInTouchMode(true);
         page.requestFocus();
         vault=new Vault(getNoBackupFilesDir().toPath());
         try{accounts=vault.load();}catch(Exception ex){locked=true;}
-        LinearLayout actions=line(page,12);
-        chip(actions,"＋ 添加账号",true,v->edit(null,""));
-        chip(actions,"临时生成",false,v->temporary());
+        View divider=new View(this);divider.setBackgroundColor(BORDER);add(shell,divider,0,1);
+        LinearLayout actions=line(shell,0);
+        actions.setPadding(dp(18),dp(12),dp(18),dp(12));
+        TextView quick=chip(actions,"临时生成",false,v->temporary());
+        TextView create=chip(actions,"添加账号",true,v->edit(null,""));
+        quick.setTypeface(Typeface.DEFAULT_BOLD);create.setTypeface(Typeface.DEFAULT_BOLD);
+        quick.setBackground(press(TINT,16));create.setBackground(press(GREEN,16));
+        quick.getLayoutParams().height=create.getLayoutParams().height=dp(52);
+        actionIcon(quick,R.drawable.ic_bolt,GREEN);
+        actionIcon(create,R.drawable.ic_plus,INK);
+        if(getResources().getConfiguration().screenHeightDp<450){
+            shell.removeView(divider);shell.removeView(actions);
+            actions.setPadding(0,dp(10),0,0);page.addView(actions);
+        }
         search=field(page,"搜索账号、标签或备注","",false);
+        leading(search,R.drawable.ic_find,SOFT,20);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        search.setOnEditorActionListener((v,id,event)->{
+            if(id!=EditorInfo.IME_ACTION_SEARCH)return false;
+            page.requestFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(),0);
+            return true;
+        });
         tagsScroll=new HorizontalScrollView(this);
         tagsScroll.setHorizontalScrollBarEnabled(false);
         tagsBar=new LinearLayout(this);tagsScroll.addView(tagsBar);add(page,tagsScroll,10,-1);
+        String[] previous=(String[])getLastNonConfigurationInstance();
+        if(previous!=null&&!accounts.isEmpty()){
+            tagFilter=previous[0];search.setText(previous[1]);search.setSelection(search.length());
+        }
         rebuildTags();
         LinearLayout counts=line(page,2);
         summary=label(counts,"",13,SOFT,0);
@@ -111,7 +194,19 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s){renderBook();}
         });
         renderBook();
-        label(page,"点按动态码复制，长按账号名复制账号。数据仅保存在本机，卸载前请备份。",13,SOFT,20);
+        if(previous!=null)root.post(()->root.scrollTo(0,Integer.parseInt(previous[2])));
+        TextView footer=label(page,"点按动态码复制，长按账号名复制账号。\n数据仅保存在本机，卸载前请备份。",12,SOFT,20);
+        footer.setGravity(Gravity.CENTER);footer.setLineSpacing(dp(4),1);
+    }
+    void actionIcon(TextView text,int icon,int color){
+        // Keep the icon and text together when the action bar stretches.
+        text.setMaxLines(1);
+        text.setAutoSizeTextTypeUniformWithConfiguration(11,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        text.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int pad=Math.max(0,(r-l-dp(32)-(int)Math.ceil(text.getPaint().measureText(text.getText().toString())))/2);
+            if(text.getPaddingLeft()!=pad)text.setPadding(pad,0,pad,0);
+        });
+        leading(text,icon,color,20);
     }
     LinearLayout line(LinearLayout parent,int top){
         LinearLayout row=new LinearLayout(this);
@@ -121,7 +216,7 @@ public class MainActivity extends Activity {
     TextView chip(LinearLayout row,String title,boolean accent,View.OnClickListener click){
         TextView b=new TextView(this);
         b.setText(title);b.setTextSize(15);b.setTextColor(accent?INK:GREEN);
-        b.setGravity(Gravity.CENTER);b.setBackground(box(accent?GREEN:PANEL,14));
+        b.setGravity(Gravity.CENTER);b.setBackground(press(accent?GREEN:TINT,13));
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1);
         if(row.getChildCount()>0)lp.leftMargin=dp(8);
@@ -155,7 +250,10 @@ public class MainActivity extends Activity {
         f.setSingleLine(!multi);f.setTextSize(15);f.setHint(hint);f.setHintTextColor(SOFT);
         f.setTextColor(WHITE);f.setSaveEnabled(false);f.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         f.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        f.setBackground(box(PANEL,12));f.setPadding(dp(12),dp(14),dp(12),dp(14));
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused},surface(FIELD,GREEN,15));
+        states.addState(new int[]{},surface(FIELD,BORDER,15));
+        f.setBackground(states);f.setPadding(dp(14),dp(13),dp(14),dp(13));
         f.setText(value);add(parent,f,10,-1);return f;
     }
     LinearLayout column(){
@@ -168,9 +266,9 @@ public class MainActivity extends Activity {
         Ring(){super(MainActivity.this);}
         @Override protected void onDraw(Canvas canvas){
             int w=getWidth(),h=getHeight(),d=dp(3);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setColor(0xff32485b);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d);p.setStrokeCap(Paint.Cap.ROUND);p.setColor(BORDER);
             canvas.drawOval(d,d,w-d,h-d,p);
-            p.setColor(left<=5?0xffffba81:GREEN);
+            p.setColor(left<=5?WARN:GREEN);
             canvas.drawArc(d,d,w-d,h-d,-90,360f*left/period,false,p);
             p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(dp(left>999?11:15));
@@ -188,15 +286,23 @@ public class MainActivity extends Activity {
             number=label(row,"",36,GREEN,0);
             number.setLayoutParams(new LinearLayout.LayoutParams(0,dp(58),1));
             number.setGravity(Gravity.CENTER_VERTICAL);
-            number.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+            number.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            number.setFontFeatureSettings("tnum");
+            number.setLetterSpacing(0.045f);
             number.setMaxLines(1);
             number.setAutoSizeTextTypeUniformWithConfiguration(12,36,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            row.addView(ring,dp(44),dp(44));
+            ImageView copied=iconView(row,R.drawable.ic_duplicate,SOFT,19,44);
+            Runnable restore=()->copied.setImageDrawable(glyph(R.drawable.ic_duplicate,SOFT,19));
+            row.setBackground(press(Color.TRANSPARENT,12));
+            row.addView(ring,dp(40),dp(40));
             row.setOnClickListener(v->{
                 long now=System.currentTimeMillis()/1000;
                 update(now);
                 copy(t.code(now),"验证码",ring.left<=5?"，剩余 "+ring.left+" 秒":"");
-                number.setAlpha(0.48f);
+                copied.removeCallbacks(restore);
+                copied.setImageDrawable(glyph(R.drawable.ic_check,GREEN,19));
+                copied.postDelayed(restore,1300);
+                number.setAlpha(0.55f);
                 number.animate().alpha(1f).setDuration(280).start();
             });
             update(System.currentTimeMillis()/1000);
@@ -205,7 +311,7 @@ public class MainActivity extends Activity {
         void update(long sec){
             ring.period=t.period;ring.left=t.period-(int)(sec%t.period);ring.invalidate();
             ring.setContentDescription(ring.left+" 秒后刷新");
-            number.setTextColor(ring.left<=5?0xffffba81:GREEN);
+            number.setTextColor(ring.left<=5?WARN:GREEN);
             if(counter!=sec/t.period){
                 counter=sec/t.period;
                 String raw=t.code(sec);
@@ -225,12 +331,12 @@ public class MainActivity extends Activity {
     }
     void addTag(String tag){
         TextView t=new TextView(this);
-        t.setText(tag.isEmpty()?"全部":"# "+tag);
+        t.setText(tag.isEmpty()?"全部":tag);
         t.setSingleLine(true);t.setMaxWidth(dp(210));t.setEllipsize(TextUtils.TruncateAt.END);
         t.setGravity(Gravity.CENTER);t.setPadding(dp(16),0,dp(16),0);t.setTextSize(14);
         boolean active=tag.equals(tagFilter);
-        t.setTextColor(active?INK:SOFT);t.setBackground(box(active?GREEN:PANEL,22));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(42));
+        t.setTextColor(active?GREEN:SOFT);t.setBackground(press(active?TINT:PANEL,18));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(36));
         lp.rightMargin=dp(8);tagsBar.addView(t,lp);
         t.setOnClickListener(v->{
             tagFilter=active?"":tag;
@@ -239,42 +345,97 @@ public class MainActivity extends Activity {
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
         });
     }
+    void avatar(LinearLayout head,Entry entry){
+        int[] palette=light?new int[]{0xff006b5a,0xff414fa2,0xff985026,0xff7a409c,0xff006690}
+                           :new int[]{0xff78e3cb,0xffabbbff,0xffffba89,0xffd2a3fa,0xff83d6fa};
+        int shade=palette[Math.floorMod(entry.name.hashCode(),palette.length)];
+        int background=Color.argb(light?24:34,Color.red(shade),Color.green(shade),Color.blue(shade));
+        String first=entry.name.isEmpty()?"?":entry.name.substring(0,entry.name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT);
+        TextView badge=label(head,first,17,shade,0);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);badge.setGravity(Gravity.CENTER);
+        badge.setBackground(box(background,13));badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(40),dp(40));
+        lp.rightMargin=dp(12);badge.setLayoutParams(lp);
+    }
+    void placeholder(boolean first){
+        LinearLayout panel=column();
+        panel.setPadding(dp(20),dp(26),dp(20),dp(30));
+        panel.setBackground(surface(PANEL,BORDER,24));
+        add(rows,panel,first?16:4,-1);
+        FrameLayout seal=new FrameLayout(this);
+        LinearLayout.LayoutParams sealSize=new LinearLayout.LayoutParams(dp(112),dp(112));
+        sealSize.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(seal,sealSize);
+        for(int size:new int[]{110,84,60}){
+            ImageView layer=new ImageView(this);
+            if(size==60){
+                if(first)layer.setImageResource(R.drawable.icon);
+                else {layer.setImageDrawable(glyph(R.drawable.ic_find,GREEN,32));layer.setPadding(dp(12),dp(12),dp(12),dp(12));}
+            }else layer.setBackground(surface(size==84?TINT:Color.TRANSPARENT,size==84?TINT:BORDER,60));
+            seal.addView(layer,new FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER));
+        }
+        TextView h=label(panel,first?"添加第一个账号":"没有匹配的账号",20,WHITE,18);
+        h.setGravity(Gravity.CENTER);h.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView tip=label(panel,first?"点击「添加账号」并填入 2FA 密钥，动态码会在这里自动刷新。":"试试其他关键词，或清除当前筛选。",14,SOFT,10);
+        tip.setGravity(Gravity.CENTER);tip.setLineSpacing(dp(4),1);
+    }
     void renderBook(){
         rows.removeAllViews();clocks.clear();
-        if(locked){label(rows,"无法解密记事簿，已暂停写入以保护原数据。",15,SOFT,12);return;}
+        if(locked){clearFilter.setVisibility(View.GONE);search.setVisibility(View.GONE);label(rows,"无法解密记事簿，已暂停写入以保护原数据。",15,SOFT,12);return;}
         String query=search.getText().toString();
         List<Entry> visible=Entry.visible(accounts,query,tagFilter);
         boolean filtering=!tagFilter.isEmpty()||!query.isEmpty();
-        summary.setText(filtering?"匹配 "+visible.size()+" / "+accounts.size()+" 个账号":"共 "+accounts.size()+" 个账号");
+        summary.setText(filtering?"匹配 "+visible.size()+" / "+accounts.size()+" 个账号":"我的账号   "+accounts.size());
+        summary.setTypeface(Typeface.DEFAULT_BOLD);
+        ((View)summary.getParent()).setVisibility(accounts.isEmpty()?View.GONE:View.VISIBLE);
+        search.setVisibility(accounts.isEmpty()?View.GONE:View.VISIBLE);
         clearFilter.setVisibility(filtering?View.VISIBLE:View.INVISIBLE);
         for(Entry e:visible){
             boolean withCode=!e.secret.isEmpty();
-            LinearLayout item=column();item.setBackground(box(PANEL,18));
-            item.setPadding(dp(16),dp(8),dp(14),dp(10));add(rows,item,rows.getChildCount()==0?0:12,-1);
+            LinearLayout item=column();
+            item.setBackground(surface(PANEL,e.pinned?(light?0xff9dd8c7:0xff295047):BORDER,22));
+            item.setPadding(dp(16),dp(12),dp(14),dp(10));add(rows,item,rows.getChildCount()==0?0:12,-1);
             LinearLayout head=line(item,0);
-            TextView name=label(head,e.name,17,WHITE,0);
-            name.setTypeface(Typeface.DEFAULT_BOLD);
-            name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            head.setBackground(press(Color.TRANSPARENT,12));
+            avatar(head,e);
+            LinearLayout identity=column();
+            head.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+            TextView name=label(identity,e.name,16,WHITE,0);
+            name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
-            TextView pin=label(head,e.pinned?"★":"☆",24,e.pinned?0xffffcc70:SOFT,0);
-            pin.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(46)));
-            pin.setGravity(Gravity.CENTER);
+            if(!e.tagSet().isEmpty()){
+                TextView tags=label(identity,String.join("  ·  ",e.tagSet()),12,SOFT,2);
+                tags.setMaxLines(1);tags.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            int gold=light?0xffa56600:0xffffc76b;
+            ImageView pin=iconView(head,e.pinned?R.drawable.ic_star_on:R.drawable.ic_star,e.pinned?gold:SOFT,20,48);
+            pin.setBackground(press(Color.TRANSPARENT,24));
             pin.setContentDescription(e.pinned?"取消置顶":"置顶账号");
             pin.setOnClickListener(v->{
                 if(commit(e,e.togglePin(),true))message(e.pinned?"已取消置顶":"已置顶");
             });
-            TextView more=label(head,"详情 ›",14,SOFT,0);
-            more.setGravity(Gravity.CENTER);
-            more.setLayoutParams(new LinearLayout.LayoutParams(dp(60),dp(44)));
+            iconView(head,R.drawable.ic_chevron,SOFT,18,24).setContentDescription("账号详情");
             head.setOnClickListener(v->edit(e,""));
             head.setOnLongClickListener(v->{copy(e.name,"账号");return true;});
-            if(!e.tags.isEmpty())label(item,"# "+e.tags.replaceAll("[，,、\\s]+","   # "),13,SOFT,0).setMaxLines(2);
             if(withCode){
                 try{new LiveCode(item,new Totp(e.secret));}
                 catch(Exception ex){label(item,"请在详情中检查密钥",14,SOFT,6);}
             }else label(item,"未设置动态码",14,SOFT,4);
         }
-        if(rows.getChildCount()==0)label(rows,accounts.isEmpty()?"点击「添加账号」保存密钥，验证码会在这里自动刷新。":"没有匹配的账号",15,SOFT,24);
+        if(rows.getChildCount()==0)placeholder(accounts.isEmpty());
+    }
+    void showPanel(AlertDialog dialog){
+        Window window=dialog.getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        window.setBackgroundDrawable(box(light?PANEL:BG,24));
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
+        int width=getResources().getDisplayMetrics().widthPixels;
+        window.setLayout(Math.min(dp(520),width-dp(24)),WindowManager.LayoutParams.WRAP_CONTENT);
+        Button ok=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        ok.setBackground(press(GREEN,13));ok.setTextColor(INK);ok.setMinWidth(dp(82));
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(SOFT);
+        Button delete=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if(delete!=null)delete.setTextColor(light?0xffb03432:0xffff9691);
     }
     EditText sensitive(LinearLayout form,String title,String hint,String value){
         label(form,title,15,WHITE,16);
@@ -298,10 +459,9 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("临时生成").setView(scroll)
             .setNegativeButton("关闭",null).setPositiveButton("生成",null).create();
-        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LiveCode[] temp=new LiveCode[1];
         d.setOnDismissListener(v->clocks.remove(temp[0]));
-        d.show();
+        showPanel(d);
         d.getButton(-1).setOnClickListener(v->{
             result.removeAllViews();clocks.remove(temp[0]);
             String value=key.getText().toString().trim();
@@ -345,8 +505,7 @@ public class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(fresh?"添加账号":"账号详情")
             .setView(scroll).setPositiveButton("保存",null).setNegativeButton("取消",null)
             .setNeutralButton(fresh?null:"删除",null).create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
+        showPanel(dialog);
         dialog.getButton(-1).setOnClickListener(v->{
             String title=name.getText().toString().trim(), tag=tags.getText().toString().trim(),
                 memo=note.getText().toString().trim(), secret=key.getText().toString().trim();

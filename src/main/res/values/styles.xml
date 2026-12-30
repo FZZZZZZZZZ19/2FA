@@ -1,0 +1,15 @@
+<resources>
+    <style name="PulseNight" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#66E7C2</item>
+        <item name="android:windowBackground">#0B1016</item>
+        <item name="android:statusBarColor">#0B1016</item>
+        <item name="android:navigationBarColor">#0B1016</item>
+    </style>
+    <style name="PulseDay" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#006C57</item>
+        <item name="android:windowBackground">#F1F5F6</item>
+        <item name="android:statusBarColor">#F1F5F6</item>
+        <item name="android:navigationBarColor">#F1F5F6</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
